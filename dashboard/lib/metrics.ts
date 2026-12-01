@@ -137,3 +137,19 @@ function average(values: number[]): number {
 export function formatCompactNumber(value: number): string {
   return new Intl.NumberFormat("en-US", { maximumFractionDigits: 1 }).format(value);
 }
+
+export function ordinal(value: number): string {
+  const rounded = Math.round(value);
+  const lastTwoDigits = rounded % 100;
+  if (lastTwoDigits >= 11 && lastTwoDigits <= 13) return `${rounded}th`;
+  switch (rounded % 10) {
+    case 1:
+      return `${rounded}st`;
+    case 2:
+      return `${rounded}nd`;
+    case 3:
+      return `${rounded}rd`;
+    default:
+      return `${rounded}th`;
+  }
+}

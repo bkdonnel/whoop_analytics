@@ -1,5 +1,6 @@
 import { Badge } from "@/components/charts/Badge";
 import { StatTile } from "@/components/charts/StatTile";
+import { ordinal } from "@/lib/metrics";
 import type { DashboardData, MomentumState } from "@/lib/types";
 
 const MOMENTUM_LABEL: Record<MomentumState, string> = {
@@ -33,7 +34,7 @@ export function Today({ data }: { data: DashboardData }) {
         <StatTile
           label="Recovery"
           value={recovery ? `${recovery.recovery_score.toFixed(0)}%` : "—"}
-          caption={recovery ? `${recovery.recovery_score_percentile_60d.toFixed(0)}th percentile, trailing 60 days` : undefined}
+          caption={recovery ? `${ordinal(recovery.recovery_score_percentile_60d)} percentile, trailing 60 days` : undefined}
         />
         <StatTile
           label="Strain"

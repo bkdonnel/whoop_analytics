@@ -3,7 +3,7 @@
 import { useState } from "react";
 
 import { TrendLineChart } from "@/components/charts/TrendLineChart";
-import { trimToWindowDays, type TrendWindowDays } from "@/lib/metrics";
+import { ordinal, trimToWindowDays, type TrendWindowDays } from "@/lib/metrics";
 import type { DashboardData } from "@/lib/types";
 
 const WINDOWS: TrendWindowDays[] = [7, 30, 90];
@@ -73,7 +73,7 @@ export function Trends({ data }: { data: DashboardData }) {
           title="HRV"
           caption={
             latestRecovery
-              ? `Currently ${latestRecovery.hrv_percentile_60d.toFixed(0)}th percentile of your trailing 60 days`
+              ? `Currently ${ordinal(latestRecovery.hrv_percentile_60d)} percentile of your trailing 60 days`
               : undefined
           }
         >
@@ -89,7 +89,7 @@ export function Trends({ data }: { data: DashboardData }) {
           title="Resting heart rate"
           caption={
             latestRecovery
-              ? `Currently ${latestRecovery.rhr_percentile_60d.toFixed(0)}th percentile — higher means more elevated than usual, not necessarily better`
+              ? `Currently ${ordinal(latestRecovery.rhr_percentile_60d)} percentile — higher means more elevated than usual, not necessarily better`
               : undefined
           }
         >
