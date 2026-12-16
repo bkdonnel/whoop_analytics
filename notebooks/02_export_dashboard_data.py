@@ -35,6 +35,7 @@
 from __future__ import annotations
 
 import json
+from datetime import date, datetime
 
 import boto3
 import httpx
@@ -92,8 +93,27 @@ def r2_client():
     )
 
 
+def _json_default(value):
+    # Spark's .collect() yields naive datetime.datetime objects for TIMESTAMP
+    # columns whose wall-clock digits are already UTC (Silver standardizes
+    # every timestamp to UTC — see CLAUDE.md). Plain str(value) drops that UTC
+    # context entirely (no "Z"/offset, "YYYY-MM-DD HH:MM:SS" with a space, not
+    # "T"), and JS's Date parser then treats that string as the *browser's*
+    # local time with no conversion — silently shifting every displayed date/
+    # freshness calculation by the viewer's UTC offset. Confirmed in
+    # production 2026-12-14: a workout at 4:29pm PT showed as the 15th on the
+    # Workout strain trend chart, and lib/metrics.ts's "Synced Nh ago"
+    # freshness calc was understating staleness by the same ~8h. Appending
+    # "Z" restores the correct UTC instant for the frontend to convert.
+    if isinstance(value, datetime):
+        return value.isoformat() + "Z"
+    if isinstance(value, date):
+        return value.isoformat()
+    return str(value)
+
+
 def upload_rows_as_json(s3_client, bucket: str, key: str, rows: list[Row]) -> int:
-    body = json.dumps([row.asDict(recursive=True) for row in rows], default=str).encode("utf-8")
+    body = json.dumps([row.asDict(recursive=True) for row in rows], default=_json_default).encode("utf-8")
     s3_client.put_object(Bucket=bucket, Key=key, Body=body, ContentType="application/json")
     return len(rows)
 
@@ -150,7 +170,7 @@ def export_all(s3_client, bucket: str) -> dict[str, int]:
     s3_client.put_object(
         Bucket=bucket,
         Key="pipeline_health/data_quality.json",
-        Body=json.dumps(dq_summary, default=str).encode("utf-8"),
+        Body=json.dumps(dq_summary, default=_json_default).encode("utf-8"),
         ContentType="application/json",
     )
     counts["data_quality"] = len(dq_summary)
@@ -200,7 +220,7 @@ def export_dashboard_data() -> None:
     s3_client.put_object(
         Bucket=bucket,
         Key="pipeline_health/revalidation_status.json",
-        Body=json.dumps(revalidation_status, default=str).encode("utf-8"),
+        Body=json.dumps(revalidation_status, default=_json_default).encode("utf-8"),
         ContentType="application/json",
     )
 
