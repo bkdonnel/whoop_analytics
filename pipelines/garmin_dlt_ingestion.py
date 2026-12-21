@@ -13,14 +13,16 @@
 # isn't as well-understood as Whoop's (confirmed only via a throwaway
 # exploration script, not official docs — see
 # notebooks/03_garmin_fetch_bronze.py's header). natural_key_present catches
-# our own fetch step landing something broken. fit_feel_rpe_captured_check is
-# deliberately a log-only `expect`, not `expect_or_fail`: whether FIT fields
-# 192/193 are present depends on a watch setting (IMPLEMENTATION.md Phase 9
-# step 2, still unresolved as of 2026-12-14), not a bug in this pipeline, so a
-# session missing them should never fail the job — but tracking the pass rate
-# here turns "has the watch fix actually taken effect yet" into something
-# visible in the DLT event log / Pipeline Health, instead of only discoverable
-# by manually re-inspecting a FIT file.
+# our own fetch step landing something broken. feel_rpe_captured_check is
+# deliberately a log-only `expect`, not `expect_or_fail`: a session's feel/RPE
+# rating (Garmin Connect app-side Self Evaluation, confirmed 2026-12-21 — see
+# notebooks/03_garmin_fetch_bronze.py's header; this is not a FIT-file/watch
+# feature on this project's hardware) can legitimately be missing — not yet
+# rated, or outside the app's retroactive-rating window — so that should never
+# fail the job. Tracking the pass rate here turns "how much of the surf
+# history actually has a feel/RPE rating" into something visible in the DLT
+# event log / Pipeline Health, instead of only discoverable by manually
+# re-querying Bronze each time.
 #
 # No Silver layer yet (see IMPLEMENTATION.md Phase 9 step 3) — building it
 # before the feel/RPE field semantics are confirmed against real entered
@@ -37,7 +39,7 @@ from pyspark.sql import DataFrame
 
 LANDING_VOLUME_PATH = "/Volumes/bootcamp_students/bryan_garmin_bronze/landing"
 CHECKPOINT_BASE = f"{LANDING_VOLUME_PATH}/checkpoints"
-LANDING_SCHEMA = "natural_key STRING, raw_payload STRING, fit_feel_rpe_captured BOOLEAN, ingested_at TIMESTAMP"
+LANDING_SCHEMA = "natural_key STRING, raw_payload STRING, feel_rpe_captured BOOLEAN, ingested_at TIMESTAMP"
 
 # COMMAND ----------
 
@@ -61,7 +63,7 @@ def raw_activity():
 
 @dlt.view(name="activity_validated")
 @dlt.expect_or_fail("natural_key_present", "natural_key IS NOT NULL")
-@dlt.expect("fit_feel_rpe_captured_check", "fit_feel_rpe_captured = true")
+@dlt.expect("feel_rpe_captured_check", "feel_rpe_captured = true")
 def activity_validated():
     return dlt.read_stream("raw_activity")
 
