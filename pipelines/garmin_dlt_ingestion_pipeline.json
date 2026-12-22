@@ -16,6 +16,11 @@
       "notebook": {
         "path": "/Users/bryankdonnelly@comcast.net/whoop_analytics/pipelines/garmin_dlt_silver"
       }
+    },
+    {
+      "notebook": {
+        "path": "/Users/bryankdonnelly@comcast.net/whoop_analytics/pipelines/garmin_dlt_surf_join"
+      }
     }
   ]
 }
