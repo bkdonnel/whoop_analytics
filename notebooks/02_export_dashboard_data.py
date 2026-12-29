@@ -29,6 +29,14 @@
 # MAGIC `vercel_revalidate_secret` don't exist yet — Phase 7 hasn't deployed the
 # MAGIC Next.js app — so the revalidation step logs and skips until Phase 7 adds
 # MAGIC them, rather than failing the job over a dependency that doesn't exist yet.
+# MAGIC
+# MAGIC As the last step, pings an external healthchecks.io dead-man's-switch
+# MAGIC (`healthcheck_ping_url` secret) on every fully successful run. Deliberately
+# MAGIC independent of Databricks: the 2026-12-14 incident showed that a `PAUSED`
+# MAGIC job schedule produces zero task failures, so `email_notifications.on_failure`
+# MAGIC never fires — a watchdog living inside Databricks' own scheduler would
+# MAGIC share that exact failure mode. healthchecks.io instead expects a ping on a
+# MAGIC fixed cadence and alerts by email itself if one doesn't arrive in time.
 
 # COMMAND ----------
 
@@ -210,6 +218,35 @@ def trigger_vercel_revalidation() -> dict:
 # COMMAND ----------
 
 
+def trigger_heartbeat_ping() -> dict:
+    # Same best-effort, log-and-skip pattern as trigger_vercel_revalidation():
+    # a ping failure (or a not-yet-configured secret) must never fail an
+    # otherwise-successful run, and the outcome is persisted to R2 since
+    # Databricks' Jobs API doesn't expose notebook stdout for serverless runs.
+    status: dict = {"attempted": False, "ok": False, "error": None}
+
+    try:
+        ping_url = dbutils.secrets.get(scope=SECRET_SCOPE, key="healthcheck_ping_url")
+    except Exception as error:
+        status["error"] = f"secret not available: {error}"
+        print(status["error"] + " — skipping heartbeat ping.")
+        return status
+
+    status["attempted"] = True
+    try:
+        response = httpx.get(ping_url, timeout=10)
+        response.raise_for_status()
+        status["ok"] = True
+        print("Heartbeat ping sent.")
+    except Exception as error:
+        status["error"] = str(error)
+        print(f"Heartbeat ping failed: {error}")
+
+    return status
+
+# COMMAND ----------
+
+
 def export_dashboard_data() -> None:
     bucket = dbutils.secrets.get(scope=SECRET_SCOPE, key="r2_bucket_name")
     s3_client = r2_client()
@@ -221,6 +258,14 @@ def export_dashboard_data() -> None:
         Bucket=bucket,
         Key="pipeline_health/revalidation_status.json",
         Body=json.dumps(revalidation_status, default=_json_default).encode("utf-8"),
+        ContentType="application/json",
+    )
+
+    heartbeat_status = trigger_heartbeat_ping()
+    s3_client.put_object(
+        Bucket=bucket,
+        Key="pipeline_health/heartbeat_status.json",
+        Body=json.dumps(heartbeat_status, default=_json_default).encode("utf-8"),
         ContentType="application/json",
     )
 
